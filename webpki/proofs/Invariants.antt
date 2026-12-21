@@ -1,0 +1,31 @@
+-- Copyright 2026 The rustls-webpki-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.webpki.crate.given use labels-given, suffix-given, verify_dns_names-given
+use Rattle.webpki.specs as spec
+from Prim.Native.Nat use ◌≤◌, ◌-◌
+from native.List use length
+from std.Path use ◌≡◌
+from std.Logic use ◌↔◌
+
+abbrev pub labels {𝓁} : labels-given {𝓁, _}
+labels = record {
+    loop-i = λ now. (now.i ≤ length now.name.now) × (now.state.1 ≤ now.i)
+        × (now.state ≡ spec.scan now.allow now.name.now now.i);
+    loop-i-measure = λ now. length now.name - now.i;
+}
+
+abbrev pub suffix {𝓁} : suffix-given {𝓁, _}
+suffix = record {
+    loop-name = λ now. spec.suffix now.name.now ≡ spec.suffix now.args.name.now;
+    loop-name-measure = λ now. length now.name;
+}
+
+abbrev pub verify_dns_names {𝓁} : verify_dns_names-given {𝓁, _}
+verify_dns_names = record {
+    loop-entry = λ now. spec.Any now.allow_underscores now.entry-iterator now.expected.now
+        ↔ spec.Any now.allow_underscores now.names.now now.expected.now;
+}

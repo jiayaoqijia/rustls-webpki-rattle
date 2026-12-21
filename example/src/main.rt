@@ -1,0 +1,28 @@
+// Copyright 2026 The rustls-webpki-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+#![targets("x86_64-linux")]
+
+use webpki::verify_dns_names;
+
+ghost { from Rattle.webpki.specs use Matches };
+
+/// An LDH-only client with two already decoded DNS entries.
+#[total]
+pub fn accepted(expected: &[u8], first: &[u8], second: &[u8]) -> bool
+    ensures {
+        (result ≡ true) ↔ (Matches false first.now expected.now ⊎ Matches false second.now expected.now)
+    }
+{
+    verify_dns_names(expected, &[first, second], false)
+}
+
+#[unconfined]
+fn main() {
+    let alternate = b"*.example.test";
+    let fixed = b"example.test";
+    assert!(accepted(b"WWW.example.test.", fixed, alternate));
+    assert!(accepted(b"example.test", fixed, alternate));
+    assert!(!accepted(b"deep.www.example.test", fixed, alternate));
+    println!("Matched the exact name and one wildcard label. Rejected two labels.");
+}

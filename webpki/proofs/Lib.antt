@@ -1,0 +1,60 @@
+-- Copyright 2026 The rustls-webpki-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+from Rattle.webpki.specs use Any, advance, labels, scan, relative, wildcard, suffix
+from native.List use lengths
+use Rattle.webpki.crate.needs as needs
+
+pub ruleset default_tactic = (auto, with_elements)
+
+pub advance-returns {𝓁} : needs.advance-returns-goal {𝓁}
+unfolding advance
+advance-returns known = grind (with_elements, lengths)
+
+pub labels-returns {𝓁} : needs.labels-returns-goal {𝓁}
+unfolding labels
+labels-returns known = grind (with_elements, lengths)
+
+pub labels-loop-i-init {𝓁} : needs.labels-loop-i-init-goal {𝓁}
+unfolding scan
+labels-loop-i-init known = grind (with_elements, lengths)
+
+pub labels-loop-i-preserved {𝓁} : needs.labels-loop-i-preserved-goal {𝓁}
+unfolding scan
+labels-loop-i-preserved known = grind (with_elements, lengths)
+
+pub relative-returns {𝓁} : needs.relative-returns-goal {𝓁}
+unfolding relative
+relative-returns known = grind (with_elements, lengths)
+
+pub wildcard-returns {𝓁} : needs.wildcard-returns-goal {𝓁}
+unfolding wildcard
+wildcard-returns known = grind (with_elements, lengths)
+
+pub suffix-returns {𝓁} : needs.suffix-returns-goal {𝓁}
+unfolding suffix
+suffix-returns known = grind (with_elements, lengths)
+
+pub suffix-loop-name-preserved {𝓁} : needs.suffix-loop-name-preserved-goal {𝓁}
+unfolding suffix
+suffix-loop-name-preserved known = grind (with_elements, lengths)
+
+pub verify_dns_names-returns-then-one-eq {𝓁} : needs.verify_dns_names-returns-then-one-eq-goal {𝓁}
+unfolding Any
+verify_dns_names-returns-then-one-eq known = grind (with_elements, lengths)
+
+pub verify_dns_names-loop-entry-preserved {𝓁} : needs.verify_dns_names-loop-entry-preserved-goal {𝓁}
+unfolding Any
+verify_dns_names-loop-entry-preserved known = grind (with_elements, lengths)
+
+pub verify_dns_names-returns {𝓁} : needs.verify_dns_names-returns-goal {𝓁}
+unfolding Any
+verify_dns_names-returns known = grind (with_elements, lengths)
+
+pub suffix-returns-then-b-eq46 {𝓁} : needs.suffix-returns-then-b-eq46-goal {𝓁}
+unfolding suffix
+suffix-returns-then-b-eq46 known = grind (with_elements, lengths)

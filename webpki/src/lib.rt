@@ -1,0 +1,160 @@
+// Copyright 2026 The rustls-webpki-rattle Authors
+// SPDX-License-Identifier: GPL-3.0-only
+
+#![targets("x86_64-linux")]
+#![total]
+
+//! Compare already extracted dNSName entries against a DNS reference.
+//! A match alone says nothing about the trustworthiness of a certificate.
+
+#[inline(always)]
+fn digit(b: u8) -> bool
+    ensures { result ≡ specs.digit b }
+{
+    48 <= b && b <= 57
+}
+
+#[inline(always)]
+fn advance(allow: bool, state: (bool, usize, bool, bool), b: u8) -> (bool, usize, bool, bool)
+    requires { state.1 ≤ 253 }
+    ensures { result ≡ specs.advance allow state b }
+    ensures width { result.1 ≤ state.1 + 1 }
+{
+    let (valid, width, numeric, hyphen) = state;
+    if b == b'.' {
+        (valid && width != 0 && !hyphen, 0, true, false)
+    } else {
+        let letter = (b'A' <= b && b <= b'Z') || (b'a' <= b && b <= b'z');
+        let ordinary = letter || digit(b) || (allow && b == b'_');
+        let ok = ordinary || (b == b'-' && width != 0);
+        (valid && ok && width < 63, width + 1, numeric && digit(b), b == b'-')
+    }
+}
+
+fn labels(allow: bool, name: &[u8]) -> bool
+    requires { length name.now ≤ 253 }
+    ensures { result ≡ specs.labels allow name.now }
+{
+    let mut state = (true, 0usize, true, false);
+    let mut i = 0;
+    while i < name.len() {
+        state = advance(allow, state, name[i]);
+        i += 1;
+    }
+    let (valid, width, numeric, hyphen) = state;
+    valid && width > 0 && !hyphen && !numeric
+}
+
+#[inline]
+fn relative(name: &[u8]) -> &[u8]
+    ensures { result.now ≡ specs.relative name.now }
+    ensures size { length result.now ≤ length name.now }
+{
+    let n = name.len();
+    if n != 0 && name[n - 1] == b'.' { name.split_at(n - 1).0 } else { name }
+}
+
+#[inline]
+fn wildcard(name: &[u8]) -> bool
+    ensures { result ≡ specs.wildcard name.now }
+    ensures size { result ≡ true → 2 ≤ length name.now }
+{
+    name.len() >= 2 && name[0] == b'*' && name[1] == b'.'
+}
+
+fn suffix(mut name: &[u8]) -> &[u8]
+    ensures { result.now ≡ specs.suffix name.now }
+{
+    while !name.is_empty() {
+        let b = name[0];
+        name = name.split_at(1).1;
+        if b == b'.' {
+            return name;
+        }
+    }
+    name
+}
+
+fn valid_reference(allow: bool, name: &[u8]) -> bool
+    ensures { (result ≡ true) ↔ specs.Reference allow name.now }
+{
+    name.len() <= 253 && labels(allow, relative(name))
+}
+
+fn valid_presented(allow: bool, name: &[u8]) -> bool
+    ensures { (result ≡ true) ↔ specs.Presented allow name.now }
+{
+    if name.len() > 253 {
+        return false;
+    }
+    if wildcard(name) {
+        let base = name.split_at(2).1;
+        !suffix(base).is_empty() && labels(allow, base)
+    } else {
+        labels(allow, name)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MalformedDnsIdentifier;
+
+/// Compare a single dNSName against an expected DNS name. The optional final dot belongs
+/// only on the reference. Pass true for webpki's underscore extension, false for LDH.
+pub fn presented_id_matches_reference_id(
+    shown: &[u8], expected: &[u8], allow_underscores: bool,
+) -> Result<bool, MalformedDnsIdentifier>
+    ensures matches {
+        (result ≡ Ok true) ↔ specs.Matches allow_underscores shown.now expected.now
+    }
+    ensures malformed {
+        (result ≡ Err (record {})) ↔ ¬ specs.WellFormed allow_underscores shown.now expected.now
+    }
+    ensures different {
+        (result ≡ Ok false) ↔ (specs.WellFormed allow_underscores shown.now expected.now
+            × ¬ specs.Matches allow_underscores shown.now expected.now)
+    }
+{
+    one(shown, expected, allow_underscores, valid_reference(allow_underscores, expected))
+}
+
+// The caller has already checked the reference. Preserve its exact validity fact
+// across the SAN loop, including the malformed case.
+fn one(
+    shown: &[u8], expected: &[u8], allow_underscores: bool, valid: bool,
+) -> Result<bool, MalformedDnsIdentifier>
+    requires { (valid ≡ true) ↔ specs.Reference allow_underscores expected.now }
+    ensures matches {
+        (result ≡ Ok true) ↔ specs.Matches allow_underscores shown.now expected.now
+    }
+    ensures malformed {
+        (result ≡ Err (record {})) ↔ ¬ specs.WellFormed allow_underscores shown.now expected.now
+    }
+    ensures different {
+        (result ≡ Ok false) ↔ (specs.WellFormed allow_underscores shown.now expected.now
+            × ¬ specs.Matches allow_underscores shown.now expected.now)
+    }
+{
+    if !valid || !valid_presented(allow_underscores, shown) {
+        return Err(MalformedDnsIdentifier);
+    }
+    let name = relative(expected);
+    let same = if wildcard(shown) {
+        shown.split_at(2).1.eq_ignore_ascii_case(suffix(name))
+    } else {
+        shown.eq_ignore_ascii_case(name)
+    };
+    Ok(same)
+}
+
+/// Check a list of already extracted dNSName entries. Malformed entries do not match.
+pub fn verify_dns_names(expected: &[u8], names: &[&[u8]], allow_underscores: bool) -> bool
+    ensures { (result ≡ true) ↔ specs.Any allow_underscores names.now expected.now }
+{
+    let valid = valid_reference(allow_underscores, expected);
+    for entry in names {
+        if let Ok(true) = one(*entry, expected, allow_underscores, valid) {
+            return true;
+        }
+    }
+    false
+}

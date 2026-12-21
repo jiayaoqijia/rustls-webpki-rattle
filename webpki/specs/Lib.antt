@@ -1,0 +1,90 @@
+-- Copyright 2026 The rustls-webpki-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+-- DNS-ID comparison on ASCII bytes. RFC 9525 §6.3, RFC 5280 §4.2.1.6.
+-- The webpki profile additionally admits underscores in ordinary labels.
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from native.Bool use eqb, leb, ltb
+from native.List use get_or, length, drop, take
+from std.Bool use Bool, true, false, cond, not, ◌&&◌, ◌||◌
+from std.Path use ◌≡◌
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌
+from Rattle.core.specs.Text.Str use SameButCase
+from RattleOwnership.References use RefValue
+
+abbrev pub Bytes : Type 0
+Bytes = List ℕ
+
+abbrev pub digit : ℕ → Bool
+digit b = leb 48 b && leb b 57
+
+abbrev pub letter : ℕ → Bool
+letter b = (leb 65 b && leb b 90) || (leb 97 b && leb b 122)
+
+-- Prefix validity, current label length, all digits so far, last byte a hyphen.
+abbrev pub State : Type 0
+State = Bool × ℕ × Bool × Bool
+
+abbrev pub empty : State
+empty = (true, 0, true, false)
+
+unfoldable pub advance : Bool → State → ℕ → State
+advance allow state b =
+    let width = state.1 in
+    let normal = letter b || digit b || (allow && eqb b 95) in
+    let ok = normal || (eqb b 45 && ltb 0 width) in
+    cond (eqb b 46)
+        (state.0 && ltb 0 width && not state.3, 0, true, false)
+        (state.0 && ok && ltb width 63, width + 1, state.2 && digit b, eqb b 45)
+
+unfoldable pub scan : Bool → Bytes → ℕ → State
+scan allow name zero = empty
+scan allow name (suc i) = advance allow (scan allow name i) (get_or name i 0)
+
+-- Empty final labels, final hyphens and all-digit final labels are invalid.
+unfoldable pub labels : Bool → Bytes → Bool
+labels allow name =
+    let s = scan allow name (length name) in
+    s.0 && ltb 0 s.1 && not s.3 && not s.2
+
+-- Only the reference can have a terminal root dot.
+unfoldable pub relative : Bytes → Bytes
+relative name =
+    let n = length name in
+    cond (ltb 0 n && eqb (get_or name (n - 1) 0) 46) (take (n - 1) name) name
+
+unfoldable pub wildcard : Bytes → Bool
+wildcard name = leb 2 (length name) && eqb (get_or name 0 0) 42 && eqb (get_or name 1 0) 46
+
+-- Discard exactly the leftmost label including its separator.
+unfoldable pub suffix : Bytes → Bytes
+suffix [] = []
+suffix (b ∷ rest) = cond (eqb b 46) rest (suffix rest)
+
+abbrev pub body : Bytes → Bytes
+body name = cond (wildcard name) (drop 2 name) name
+
+abbrev pub compared : Bytes → Bytes → Bytes
+compared shown expected = cond (wildcard shown) (suffix (relative expected)) (relative expected)
+
+abbrev pub Reference : Bool → Bytes → Type 0
+Reference allow name = (length name ≤ 253) × (labels allow (relative name) ≡ true)
+
+-- webpki requires at least two ordinary labels after a wildcard.
+abbrev pub Presented : Bool → Bytes → Type 0
+Presented allow name =
+    (length name ≤ 253) × (labels allow (body name) ≡ true)
+    × (wildcard name ≡ true → 0 < length (suffix (body name)))
+
+abbrev pub Matches : Bool → Bytes → Bytes → Type 0
+Matches allow shown expected =
+    Presented allow shown × Reference allow expected × SameButCase (body shown) (compared shown expected)
+
+abbrev pub WellFormed : Bool → Bytes → Bytes → Type 0
+WellFormed allow shown expected = Presented allow shown × Reference allow expected
+
+-- At least one matching dNSName suffices, regardless of the order of the list.
+unfoldable pub Any : Bool → List (RefValue Bytes) → Bytes → Type 0
+Any allow [] expected = ⊥
+Any allow (entry ∷ rest) expected = Matches allow entry.now expected ⊎ Any allow rest expected

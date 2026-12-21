@@ -1,0 +1,12 @@
+{
+  "name": "rustls-webpki-rattle",
+  "version": "0.1.0",
+  "description": "Use rustls-webpki-rattle, a Rattle DNS name matcher with checked acceptance and rejection contracts.",
+  "author": {
+    "name": "jiayaoqijia",
+    "url": "https://github.com/jiayaoqijia"
+  },
+  "license": "GPL-3.0-only",
+  "homepage": "https://github.com/jiayaoqijia/rustls-webpki-rattle",
+  "repository": "https://github.com/jiayaoqijia/rustls-webpki-rattle"
+}

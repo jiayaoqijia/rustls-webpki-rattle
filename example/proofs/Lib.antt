@@ -1,0 +1,13 @@
+-- Copyright 2026 The rustls-webpki-rattle Authors
+-- SPDX-License-Identifier: GPL-3.0-only
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.example.crate.needs use accepted-returns-goal
+from Rattle.webpki.specs use Any
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+pub accepted-returns {𝓁} : accepted-returns-goal {𝓁}
+unfolding Any
+accepted-returns known = grind
